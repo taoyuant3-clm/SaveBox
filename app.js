@@ -218,15 +218,15 @@ function pump(){while(running<6&&jobs.length){running++;jobs.shift()().finally((
    version it was built on; if another device wrote first, read again, merge, retry. */
 let API='https://api.github.com';if(/^(localhost|127\.0\.0\.1)$/.test(location.hostname))API=localStorage.sbApi||API;
 const COLS=['category','type','url','text','title','note','file','mime','thumb'];
-let state='',syncing=false,again=false,lastHead='',dirty=true,st,okAt=0;
+let state='',detail='',syncing=false,again=false,lastHead='',dirty=true,st,okAt=0;
 class Stale extends Error{}
 async function gh(m,path,body,raw){const c=cfg(),r=await fetch(API+(path==='/graphql'?path:'/repos/'+c.repo+path),{method:m,cache:'no-store',headers:{Authorization:'Bearer '+c.token,Accept:raw?'application/vnd.github.raw+json':'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28',...(body?{'Content-Type':'application/json'}:{})},body:body?JSON.stringify(body):undefined});
- if(!r.ok){const e=new Error(await r.text().catch(()=>''));e.status=r.status;throw e}return r}
+ if(!r.ok){const e=new Error(await r.text().catch(()=>''));e.status=r.status;e.step=m+' '+path.split('?')[0];throw e}return r}
 const b64=b=>new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(r.result.slice(r.result.indexOf(',')+1));r.onerror=()=>no(r.error);r.readAsDataURL(b)});
 async function getHead(){const c=cfg();if(!c.branch){c.branch=(await(await gh('GET','')).json()).default_branch||'main';localStorage.sbSync=JSON.stringify(c)}
- for(let k=0;;k++)try{return(await(await gh('GET','/git/ref/heads/'+c.branch)).json()).object.sha}catch(e){if(k||![404,409].includes(e.status))throw e;await gh('PUT','/contents/README.md',{message:'建立拾存同步倉庫',content:await b64(new Blob(['# 拾存同步資料\n由拾存 App 和網頁版自動寫入，請勿手動修改。\n']))})}}
+ for(let k=0;;k++)try{return(await(await gh('GET','/git/ref/heads/'+c.branch)).json()).object.sha}catch(e){if(k>3||![404,409].includes(e.status))throw e;if(k){await wait(1500);continue}await gh('PUT','/contents/README.md',{message:'建立拾存同步倉庫',content:await b64(new Blob(['# 拾存同步資料\n由拾存 App 和網頁版自動寫入，請勿手動修改。\n']))})}}
 async function commit(head,msg,files){const c=cfg(),r=await(await gh('POST','/graphql',{query:'mutation($i:CreateCommitOnBranchInput!){createCommitOnBranch(input:$i){commit{oid}}}',variables:{i:{branch:{repositoryNameWithOwner:c.repo,branchName:c.branch},message:{headline:msg},expectedHeadOid:head,fileChanges:{additions:files}}}})).json(),e=r.errors?.[0];
- if(e){if(e.type==='STALE_DATA'||/expectedHeadOid|Expected branch to point to/.test(e.message))throw new Stale();const x=new Error(e.message);x.status={FORBIDDEN:403,NOT_FOUND:404,RATE_LIMITED:429}[e.type]||422;throw x}
+ if(e){if(e.type==='STALE_DATA'||/expectedHeadOid|Expected branch to point to/.test(e.message))throw new Stale();const x=new Error(e.message);x.step='commit';x.status={FORBIDDEN:403,NOT_FOUND:404,RATE_LIMITED:429}[e.type]||422;throw x}
  return r.data.createCommitOnBranch.commit.oid}
 const pub=i=>{const o={uid:i.id};for(const k of COLS)o[k]=i[k]??null;o.created_at=i.created_at;o.updated_at=i.updated_at;return o};
 const own=(o,t)=>{const i={id:o.uid};for(const k of COLS)i[k]=o[k]??null;i.category||=UNCAT;i.type||='link';i.created_at=Number(o.created_at)||t;i.updated_at=t;return i};
@@ -259,8 +259,11 @@ async function sync(){const c=cfg();if(!c.token){status('設定同步');return}i
    if(m.text)head=await commit(head,'同步收藏（網頁）',[{path:'data.json',contents:await b64(new Blob([m.text]))}]);
    head=await pushMedia(head);lastHead=head;okAt=Date.now();if(dirty)continue;return}
   catch(e){dirty=true;if(!(e instanceof Stale))throw e;await wait(400+Math.random()*1200)}}throw new Error('busy')};
- try{await go();status(clock())}
- catch(e){const s=e.status;status(s===401?'密鑰無效或過期':s===404?'找不到倉庫':s===403&&/not accessible/.test(e.message)?'密鑰沒有寫入權限':s===403||s===429?'GitHub 限次，稍後再試':e instanceof TypeError?'未連線':'同步未完成',true);console.warn(e)}
+ try{await go();detail='';status(clock())}
+ catch(e){let s=e.status,msg=e.message||'';try{msg=JSON.parse(msg).message||msg}catch{}
+  if(s===404||s===403&&/not accessible/.test(msg))try{await gh('GET','');s='perm'}catch(x){s=x.status||s}
+  detail=e.status?`GitHub 回應：${e.status} ${msg.slice(0,140)}（${e.step||''}）`:msg.slice(0,140);
+  status(s===401?'密鑰無效或過期':s==='perm'?'密鑰欠寫入權限':s===404?'找不到倉庫':s===403||s===429?'GitHub 限次，稍後再試':e instanceof TypeError?'未連線':'同步未完成',true);console.warn(e)}
  syncing=false;if($('dS').open)showSync();if(again){again=false;sync()}}
 function soon(){dirty=true;clearTimeout(st);st=setTimeout(sync,1200)}
 setInterval(()=>{if(document.visibilityState==='visible')sync()},20000);
@@ -269,8 +272,8 @@ addEventListener('beforeunload',e=>{if(cfg().token&&dirty&&ready&&syncing)e.prev
 /* another tab of this page may have saved something */
 async function refresh(){if(!ready)return;let n=0;for(const i of await idb('items',s=>s.getAll())){const o=items.get(i.id);if(!o||o.updated_at<i.updated_at){items.set(i.id,i);cache.delete(i.id);n++}}const a=await idb('kv',s=>s.get('catsAt'));if(a>catsAt){catsAt=a;cats=await idb('kv',s=>s.get('cats'));n++}if(n)draw2()}
 
-function showSync(){const c=cfg();$('sO').hidden=!!c.token;$('sD').hidden=!c.token;$('sP').textContent=c.token?'狀態：'+state:'手機和網頁共用你的 GitHub 私人倉庫，兩邊改動會自動合併。只需設定一次。'}
-function openSync(){const c=cfg();$('sR').value=c.repo||'taoyuant3-clm/savebox-data';$('sT').value='';$('sT').placeholder=c.token?'已設定，留空即不變':'github_pat_…';$('sE').textContent='';showSync();$('dS').showModal()}
+function showSync(){const c=cfg();$('sO').hidden=!!c.token;$('sD').hidden=!c.token;$('sE').textContent=state==='密鑰欠寫入權限'?'倉庫找到了，但這個密鑰不能寫入。請在 GitHub 開啟該密鑰，按 Edit，在 Permissions 加入 Contents，並設為 Read and write，再按 Update。密鑰不用重貼。':'';$('sG').textContent=c.token?detail:'';$('sP').textContent=c.token?'狀態：'+state:'手機和網頁共用你的 GitHub 私人倉庫，兩邊改動會自動合併。只需設定一次。'}
+function openSync(){const c=cfg();$('sR').value=c.repo||'taoyuant3-clm/savebox-data';$('sT').value='';$('sT').placeholder=c.token?'已設定，留空即不變':'github_pat_…';showSync();$('dS').showModal()}
 $('sX').onclick=()=>$('dS').close();
 $('fS').onsubmit=async e=>{e.preventDefault();const old=cfg(),repo=$('sR').value.trim().replace(/^https:\/\/github\.com\//,'').replace(/(\.git)?\/?$/,''),token=$('sT').value.trim()||old.token;
  if(!/^[\w.-]+\/[\w.-]+$/.test(repo))return $('sE').textContent='倉庫要寫成 帳戶/名稱。';if(!token)return $('sE').textContent='請貼上密鑰。';
