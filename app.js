@@ -51,7 +51,7 @@ function card(i){const key=[grad(i.category),picking,picked.has(i.id),view.trash
  const u=safe(i.url),media=i.file,open=()=>openItem(i);
  const im=i.thumb||(i.type==='image'&&i.file);
  const ph=()=>h('span',{class:'ph'},i.type==='text'?(i.text||'').slice(0,60):srcName(i));
- let pic;if(im){pic=h('img',{alt:''});const me=pic;me.style.visibility='hidden';me.onload=()=>me.style.visibility='';me.onerror=()=>me.replaceWith(ph());media$(im).then(u=>me.src=u,()=>{me.replaceWith(ph());cache.delete(i.id)})}else if(i.type==='video'&&media)pic=ph();else pic=ph();
+ let pic;if(im){pic=h('img',{alt:''});const me=pic;me.style.visibility='hidden';me.onload=()=>me.style.visibility='';me.onerror=()=>me.replaceWith(ph());media$(im).then(u=>me.src=u,()=>{me.replaceWith(ph());cache.delete(i.id);failed.add(im)})}else if(i.type==='video'&&media)pic=ph();else pic=ph();
  const kids=[pic,im?h('span',{class:'pl'},srcName(i)):null],st=`background:${grad(i.category,'135deg')}`;
  const useLink=u&&!media;
  const th=useLink?h('a',{class:'th',style:st,href:u,target:'_blank',rel:'noopener noreferrer','aria-label':'開啟 '+titleOf(i).slice(0,60)},kids):h('button',{class:'th',style:st,'aria-label':'檢視 '+titleOf(i).slice(0,60),on:{click:open}},kids);
@@ -205,12 +205,12 @@ let dt;function draw2(){clearTimeout(dt);dt=setTimeout(draw,30)}
 const cfg=()=>{try{return JSON.parse(localStorage.sbSync||'{}')}catch{return {}}};
 
 /* ---------- media ---------- */
-const urls=new Map(),jobs=[];let running=0;
+const urls=new Map(),jobs=[],failed=new Set();let running=0;
 const okPath=p=>/^media\/[\w-][\w.-]*$/.test(p);
 const TYPES={jpg:'image/jpeg',jpeg:'image/jpeg',png:'image/png',gif:'image/gif',webp:'image/webp',mp4:'video/mp4',webm:'video/webm',mov:'video/quicktime',pdf:'application/pdf'};
 async function blobOf(p){const m=await idb('media',s=>s.get(p));if(m)return m.b;const c=cfg();if(!c.token||!okPath(p))throw new Error('missing');
  const r=await gh('GET','/contents/'+p,null,true);const raw=await r.blob(),head=new Uint8Array(await raw.slice(0,16).arrayBuffer()),b=new Blob([raw],{type:sniff(head)||TYPES[p.split('.').pop().toLowerCase()]||''});await idb('media',s=>s.put({b},p));return b}
-function media$(p){if(!urls.has(p)){const w=new Promise((ok,no)=>jobs.push(async()=>{try{ok(URL.createObjectURL(await blobOf(p)))}catch(e){urls.delete(p);no(e)}}));urls.set(p,w);pump()}return urls.get(p)}
+function media$(p){if(!urls.has(p)){const w=new Promise((ok,no)=>jobs.push(async()=>{try{ok(URL.createObjectURL(await blobOf(p)))}catch(e){urls.delete(p);failed.add(p);no(e)}}));urls.set(p,w);pump()}return urls.get(p)}
 function pump(){while(running<6&&jobs.length){running++;jobs.shift()().finally(()=>{running--;pump()})}}
 
 /* ---------- GitHub sync ----------
@@ -262,7 +262,7 @@ async function sync(){const c=cfg();if(!c.token){status('設定同步');return}i
    status('同步中…');dirty=false;let r={};dataSha=null;try{const b=await(await gh('GET','/contents/data.json?ref='+head,null,true)).arrayBuffer();dataSha=await blobSha(b);r=JSON.parse(new TextDecoder().decode(b))}catch(e){if(e.status!==404)throw e}
    const m=merge(r);if(m.put.length)await idb('items',s=>m.put.forEach(i=>s.put(i)));if(m.cc)await idb('kv',s=>{s.put(cats,'cats');s.put(catsAt,'catsAt')});if(m.put.length||m.cc)draw2();
    if(m.text)head=await commit(head,'同步收藏（網頁）',[{path:'data.json',contents:await b64(new Blob([m.text]))}]);
-   head=await pushMedia(head);lastHead=head;okAt=Date.now();if(dirty)continue;return}
+   head=await pushMedia(head);if(failed.size&&head!==lastHead){failed.clear();draw2()}lastHead=head;okAt=Date.now();if(dirty)continue;return}
   catch(e){dirty=true;if(!(e instanceof Stale))throw e;await wait(400+Math.random()*1200)}}throw new Error('busy')};
  try{await go();detail='';status(clock())}
  catch(e){let s=e.status,msg=e.message||'';try{msg=JSON.parse(msg).message||msg}catch{}
