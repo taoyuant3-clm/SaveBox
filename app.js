@@ -225,7 +225,12 @@ async function gh(m,path,body,raw){const c=cfg(),r=await fetch(API+(path==='/gra
 const b64=b=>new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(r.result.slice(r.result.indexOf(',')+1));r.onerror=()=>no(r.error);r.readAsDataURL(b)});
 async function getHead(){const c=cfg();if(!c.branch){c.branch=(await(await gh('GET','')).json()).default_branch||'main';localStorage.sbSync=JSON.stringify(c)}
  for(let k=0;;k++)try{return(await(await gh('GET','/git/ref/heads/'+c.branch)).json()).object.sha}catch(e){if(k>3||![404,409].includes(e.status))throw e;if(k){await wait(1500);continue}await gh('PUT','/contents/README.md',{message:'建立拾存同步倉庫',content:await b64(new Blob(['# 拾存同步資料\n由拾存 App 和網頁版自動寫入，請勿手動修改。\n']))})}}
-async function commit(head,msg,files){const c=cfg(),r=await(await gh('POST','/graphql',{query:'mutation($i:CreateCommitOnBranchInput!){createCommitOnBranch(input:$i){commit{oid}}}',variables:{i:{branch:{repositoryNameWithOwner:c.repo,branchName:c.branch},message:{headline:msg},expectedHeadOid:head,fileChanges:{additions:files}}}})).json(),e=r.errors?.[0];
+/* slow connections: split a batch in halves and try again; a single file goes through the contents API */
+async function commit(head,msg,files){try{return await gql(head,msg,files)}catch(e){if(!([499,408,413].includes(e.status)||e.status>=500))throw e}
+ if(files.length>1){const m=files.length>>1;return commit(await commit(head,msg,files.slice(0,m)),msg,files.slice(m))}
+ const f=files[0],c=cfg();try{const k=(await(await gh('PUT','/contents/'+f.path,{message:msg,branch:c.branch,content:f.contents,...(f.path==='data.json'&&dataSha?{sha:dataSha}:{})})).json()).commit;if(k.parents?.[0]?.sha!==head)throw new Stale();return k.sha}catch(e){if([409,422].includes(e.status))throw new Stale();throw e}}
+let dataSha=null;async function blobSha(b){const d=new Uint8Array(await crypto.subtle.digest('SHA-1',await new Blob([`blob ${b.byteLength}\0`,b]).arrayBuffer()));return [...d].map(x=>x.toString(16).padStart(2,'0')).join('')}
+async function gql(head,msg,files){const c=cfg(),r=await(await gh('POST','/graphql',{query:'mutation($i:CreateCommitOnBranchInput!){createCommitOnBranch(input:$i){commit{oid}}}',variables:{i:{branch:{repositoryNameWithOwner:c.repo,branchName:c.branch},message:{headline:msg},expectedHeadOid:head,fileChanges:{additions:files}}}})).json(),e=r.errors?.[0];
  if(e){if(e.type==='STALE_DATA'||/expectedHeadOid|Expected branch to point to/.test(e.message))throw new Stale();const x=new Error(e.message);x.step='commit';x.status={FORBIDDEN:403,NOT_FOUND:404,RATE_LIMITED:429}[e.type]||422;throw x}
  return r.data.createCommitOnBranch.commit.oid}
 const pub=i=>{const o={uid:i.id};for(const k of COLS)o[k]=i[k]??null;o.created_at=i.created_at;o.updated_at=i.updated_at;return o};
@@ -247,14 +252,14 @@ async function pushMedia(head){const keys=[];await idb('media',s=>{const q=s.ope
  const clean=async ps=>{for(const p of ps){const m=await idb('media',s=>s.get(p));if(m)await idb('media',s=>s.put({b:m.b},p))}};
  const flush=async()=>{if(!batch.length)return;head=await commit(head,'同步圖片（網頁）',batch);await clean(batch.map(f=>f.path));batch=[];size=0};
  let n=0;for(const p of todo){n++;if(have.has(p)){await clean([p]);continue}status(`上傳圖片 ${n}/${todo.length}`);const m=await idb('media',s=>s.get(p));
-  if(m.b.size>4194304){await flush();const c=cfg(),k=(await(await gh('PUT','/contents/'+p,{message:'同步檔案（網頁）',branch:c.branch,content:await b64(m.b)})).json()).commit;await clean([p]);if(k.parents?.[0]?.sha!==head)throw new Stale();head=k.sha;continue}
-  if(size+m.b.size>4194304||batch.length>=40)await flush();batch.push({path:p,contents:await b64(m.b)});size+=m.b.size}
+  if(m.b.size>2097152){await flush();const c=cfg(),k=(await(await gh('PUT','/contents/'+p,{message:'同步檔案（網頁）',branch:c.branch,content:await b64(m.b)})).json()).commit;await clean([p]);if(k.parents?.[0]?.sha!==head)throw new Stale();head=k.sha;continue}
+  if(size+m.b.size>614400||batch.length>=40)await flush();batch.push({path:p,contents:await b64(m.b)});size+=m.b.size}
  await flush();return head}
 function status(t,bad){state=t;$('bSync').textContent=t;$('bSync').classList.toggle('bad',!!bad)}
 const clock=()=>{const d=new Date(okAt);return `已同步 ${pad(d.getHours())}:${pad(d.getMinutes())}`};
 async function sync(){const c=cfg();if(!c.token){status('設定同步');return}if(syncing){again=true;return}syncing=true;
- const go=async()=>{for(let k=0;k<6;k++){try{let head=await getHead();if(head===lastHead&&!dirty){okAt=Date.now();return}
-   status('同步中…');dirty=false;let r={};try{r=JSON.parse(await(await gh('GET','/contents/data.json?ref='+head,null,true)).text())}catch(e){if(e.status!==404)throw e}
+ const go=async()=>{for(let k=0;k<12;k++){try{let head=await getHead();if(head===lastHead&&!dirty){okAt=Date.now();return}
+   status('同步中…');dirty=false;let r={};dataSha=null;try{const b=await(await gh('GET','/contents/data.json?ref='+head,null,true)).arrayBuffer();dataSha=await blobSha(b);r=JSON.parse(new TextDecoder().decode(b))}catch(e){if(e.status!==404)throw e}
    const m=merge(r);if(m.put.length)await idb('items',s=>m.put.forEach(i=>s.put(i)));if(m.cc)await idb('kv',s=>{s.put(cats,'cats');s.put(catsAt,'catsAt')});if(m.put.length||m.cc)draw2();
    if(m.text)head=await commit(head,'同步收藏（網頁）',[{path:'data.json',contents:await b64(new Blob([m.text]))}]);
    head=await pushMedia(head);lastHead=head;okAt=Date.now();if(dirty)continue;return}
