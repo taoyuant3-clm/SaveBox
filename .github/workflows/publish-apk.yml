@@ -24,5 +24,5 @@ jobs:
             if gh release view "$TAG" >/dev/null 2>&1; then echo "$TAG exists, skip"; continue; fi
             gh release create "$TAG" "$f" --target "$GITHUB_SHA" --latest \
               --title "拾存 SaveBox $TAG" \
-              --notes "拾存 SaveBox $VER 正式簽署版 APK。下載後在 Android 手機直接安裝，可覆蓋舊版，資料保留。"
+              --notes "拾存 SaveBox $VER 正式簽署版 APK。1.2 或以後的版本可直接覆蓋安裝。1.1 或更舊的版本因更換簽署金鑰，請先用 App 的「備份到檔案」備份，移除舊版後安裝，再「從備份還原」。"
           done
