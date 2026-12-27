@@ -85,6 +85,7 @@ main{padding:20px 24px 80px;min-height:calc(100vh - 64px)}
 #note{background:#ffd9b0;color:#3f2004;padding:10px 24px}
 #toast{position:fixed;left:50%;bottom:26px;transform:translateX(-50%);background:#241a12;color:#fff;padding:10px 18px;border-radius:9px;z-index:50;display:flex;gap:14px;align-items:center;max-width:92vw}#toast button{border:0;background:none;color:#ffb272;font-weight:700;min-height:32px}
 body.drag::after{content:"放開即可存入拾存";position:fixed;inset:12px;z-index:60;border:4px dashed #fff;border-radius:16px;background:#b4530aee;color:#fff;display:grid;place-content:center;font-size:34px;font-weight:800;pointer-events:none}
+@media(max-width:480px){#grid:not(.list) .ft time{display:none}#grid:not(.list) .ft{justify-content:flex-end}}
 @media(max-width:760px){.app{grid-template-columns:minmax(0,1fr)}.app:not(.open) nav{display:none}nav{position:static;height:auto}main{padding:16px 12px 80px}#grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.list .card{grid-template-columns:84px minmax(0,1fr)}.list .ft{grid-column:1/-1}.ft{padding:0 4px 4px 10px;gap:0}.ft time{font-size:13px;letter-spacing:-.03em}.ft button{padding:0 5px}#sel{top:0}header{position:static}}
 </style>
 <div id="note" hidden role="status"></div>
@@ -95,7 +96,7 @@ body.drag::after{content:"放開即可存入拾存";position:fixed;inset:12px;z-
 <select id="plat" aria-label="來源"></select>
 <select id="sort" aria-label="排序"><option value="new">最新先</option><option value="old">最舊先</option><option value="title">按標題</option></select>
 <button class="b" id="bView">列表</button><button class="b" id="bSel">多選</button></div>
-<div class="bar" id="sel" hidden><b id="selN"></b><button class="b" id="selAll">全選</button><span style="flex:1"></span><select id="selCat" aria-label="移到分類"></select><button class="b d" id="selDel">刪除</button><button class="b" id="selX">完成</button></div>
+<div class="bar" id="sel" hidden><b id="selN"></b><button class="b" id="selAll">全選</button><span style="flex:1"></span><select id="selCat" aria-label="移到分類"></select><button class="b" id="selShare">分享</button><button class="b d" id="selDel">刪除</button><button class="b" id="selX">完成</button></div>
 <div id="grid"></div><div id="more" style="height:1px"></div>
 <div id="empty"><h3 id="eT">載入中…</h3><p id="eP"></p><div class="acts" id="eA" hidden><button class="b p" id="eSet">設定同步</button><button class="b" id="eIn">匯入備份</button><button class="b" id="eAdd">新增第一項</button></div></div>
 </main></div>
@@ -109,6 +110,7 @@ dialog label{display:block;font-weight:700;font-size:14px;margin:12px 0 4px}
 .files{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}.files img{height:84px;border-radius:7px}.files span{background:var(--panel);padding:8px 12px;border-radius:7px;font-size:14px;overflow-wrap:anywhere}
 progress{width:100%;height:14px;accent-color:var(--brand)}
 dialog a{color:var(--link)}dialog ol{padding-left:22px}dialog li{margin:6px 0}
+.via{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}.via a{display:inline-flex;align-items:center;color:var(--ink);text-decoration:none}
 .hint{color:var(--mut);font-size:14px;margin:6px 0 0}.err{color:var(--bad);font-weight:700}
 </style>
 <dialog id="dE"><form id="fE"><h2 id="eH">新增收藏</h2>
@@ -129,5 +131,8 @@ dialog a{color:var(--link)}dialog ol{padding-left:22px}dialog li{margin:6px 0}
 <label for="sT">密鑰</label><input id="sT" type="password" autocomplete="off">
 <p class="hint">密鑰只存在這個瀏覽器，請只在自己的電腦設定。</p><p class="err" id="sE" role="alert"></p><p class="hint" id="sG"></p>
 <div class="row"><button type="button" class="b d l" id="sD">從這台電腦登出</button><button type="button" class="b" id="sX">關閉</button><button class="b p" id="sY">儲存並同步</button></div></form></dialog>
+<dialog id="dX"><form id="fX"><h2>匯出</h2><label for="xC">要匯出哪些收藏</label><select id="xC"></select><p class="hint">會打包成 zip，包括圖片、影片和備註。</p><div class="row"><button type="button" class="b" id="xX">取消</button><button class="b p">匯出</button></div></form></dialog>
+<dialog id="dH"><h2>分享</h2><textarea id="hT" readonly aria-label="分享內容" style="min-height:130px"></textarea><p class="hint" id="hP"></p>
+<div class="via"><button class="b p" id="hC">複製文字</button><a class="b" id="hL" target="_blank" rel="noopener noreferrer">LINE</a><a class="b" id="hW" target="_blank" rel="noopener noreferrer">WhatsApp</a><a class="b" id="hG" target="_blank" rel="noopener noreferrer">Gmail</a><button class="b" id="hS">更多…</button></div><p class="err" id="hM" role="alert"></p><div class="row"><button class="b" id="hX">關閉</button></div></dialog>
 <div id="toast" hidden role="status"><span id="tM"></span><button id="tU">復原</button></div>
-<script src="app.js?v=4"></script></body></html>
+<script src="app.js?v=5"></script></body></html>

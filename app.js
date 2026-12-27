@@ -56,7 +56,7 @@ function card(i){const key=[grad(i.category),picking,picked.has(i.id),view.trash
  const useLink=u&&!media;
  const th=useLink?h('a',{class:'th',style:st,href:u,target:'_blank',rel:'noopener noreferrer','aria-label':'開啟 '+titleOf(i).slice(0,60)},kids):h('button',{class:'th',style:st,'aria-label':'檢視 '+titleOf(i).slice(0,60),on:{click:open}},kids);
  const t=useLink?h('a',{href:u,target:'_blank',rel:'noopener noreferrer'},titleOf(i)):h('button',{class:'t',on:{click:open}},titleOf(i));
- const acts=view.trash?[h('button',{on:{click:()=>restore([i.id])}},'還原')]:[h('button',{on:{click:()=>copy(i)}},'複製'),h('button',{on:{click:()=>edit(i)}},'編輯')];
+ const acts=view.trash?[h('button',{on:{click:()=>restore([i.id])}},'還原')]:[h('button',{on:{click:()=>copy(i)}},'複製'),h('button',{on:{click:()=>share([i])}},'分享'),h('button',{on:{click:()=>edit(i)}},'編輯')];
  const el=h('article',{class:'card'+(picked.has(i.id)?' on':'')},th,h('div',{class:'bd'},t,i.note?h('p',{},i.note):null),h('div',{class:'ft'},h('time',{},day(i.created_at)),acts),picking?h('button',{class:'pick','aria-pressed':String(picked.has(i.id)),'aria-label':'選取 '+titleOf(i).slice(0,60),on:{click:()=>{picked.has(i.id)?picked.delete(i.id):picked.add(i.id);draw()}}},h('i',{},picked.has(i.id)?'✓':'')):null);
  cache.set(i.id,{i,key,el});return el}
 let last=[];
@@ -71,7 +71,7 @@ function draw(){drawNav();let l=shown();
  $('grid').className=view.list?'list':'';$('bView').textContent=view.list?'卡片':'列表';
  $('grid').replaceChildren(...l.slice(0,lim).map(card));
  $('bSel').hidden=picking||!l.length;$('sel').hidden=!picking;
- if(picking){$('selN').textContent=`已選 ${picked.size} 項`;$('selCat').hidden=view.trash;$('selCat').replaceChildren(h('option',{value:''},'移到分類…'),...catList().map(c=>h('option',{value:c},c)));$('selDel').textContent=view.trash?'永久刪除':'刪除';$('selDel').disabled=!picked.size}
+ if(picking){$('selN').textContent=`已選 ${picked.size} 項`;$('selCat').hidden=$('selShare').hidden=view.trash;$('selShare').disabled=!picked.size;$('selCat').replaceChildren(h('option',{value:''},'移到分類…'),...catList().map(c=>h('option',{value:c},c)));$('selDel').textContent=view.trash?'永久刪除':'刪除';$('selDel').disabled=!picked.size}
  const e=$('empty');e.hidden=!ready||l.length>0;if(!ready)e.hidden=false;
  if(ready&&!l.length){const none=!live().length&&!view.trash;$('eT').textContent=none?'把手機的收藏搬過來':view.trash?'回收桶是空的':view.q||view.plat?'找不到符合的收藏':'這個分類還沒有收藏';$('eP').textContent=none?'按「設定同步」連接手機，之後兩邊會自動保持一致。也可以先直接貼上連結或截圖。':view.trash?'':'按 Ctrl+V 貼上連結或截圖，或把它拖進來，就會存到這裡。';$('eA').hidden=!none;$('eSet').hidden=!!cfg().token}}
 function go(c,trash=false){view.cat=c;view.trash=trash;view.plat='';lim=60;picking=false;picked.clear();$('app').classList.remove('open');draw();scrollTo(0,0)}
@@ -84,6 +84,17 @@ function openItem(i){$('vT').textContent=i.title||srcName(i);const b=[];
  if(i.text)b.push(h('pre',{},i.text));if(i.note)b.push(h('p',{},'備註：'+i.note));
  $('vB').replaceChildren(...b);$('dV').showModal()}
 $('vC').onclick=()=>$('dV').close();$('dV').onclose=()=>$('vB').replaceChildren();
+const shareText=i=>{const t=titleOf(i);return i.url?(t===i.url?t:t+'\n'+i.url):i.text||t};
+async function share(l,cat){if(!l.length)return;const one=l.length===1&&cat==null?l[0]:null,head=cat!=null?`拾存 · ${cat}（${l.length} 項）`:one?titleOf(one):`拾存 · ${l.length} 項收藏`;
+ const text=one?shareText(one):head+'\n\n'+l.map((i,n)=>`${n+1}. ${shareText(i)}`).join('\n\n'),u=one&&safe(one.url),q=encodeURIComponent,short=q(text).length<6000;
+ $('hT').value=text;$('hP').textContent=(one?'':'包括標題和連結。')+(l.some(i=>i.note)?'備註不會分享出去。':'');$('hM').textContent='';
+ const link=(id,url)=>{$(id).hidden=!url;if(url)$(id).href=url};
+ link('hG',short&&`https://mail.google.com/mail/?view=cm&fs=1&su=${q(head.slice(0,150))}&body=${q(text)}`);link('hL',u&&`https://social-plugins.line.me/lineit/share?url=${q(u)}&text=${q(titleOf(one).slice(0,200))}`);link('hW',short&&`https://wa.me/?text=${q(text)}`);
+ let f=null;const p=one&&one.file;$('hS').hidden=!navigator.share;
+ $('hC').onclick=async()=>{try{await navigator.clipboard.writeText(text);$('dH').close();toast('已複製，可以貼到任何地方')}catch{$('hT').select();$('hM').textContent='請按 Ctrl+C 複製。'}};
+ $('hS').onclick=async()=>{try{await navigator.share(f&&navigator.canShare?.({files:[f]})?{files:[f],title:head}:one&&u?{title:head,text:titleOf(one),url:u}:{title:head,text});$('dH').close()}catch(e){if(e.name!=='AbortError')$('hM').textContent='系統分享未能開啟，請改用複製。'}};
+ $('dH').showModal();if(p&&navigator.share){try{const b=await blobOf(p);f=new File([b],p.split('/').pop(),{type:b.type})}catch{}}}
+$('hX').onclick=()=>$('dH').close();
 async function remove(ids){try{await pool(ids,3,id=>upd(id,{deleted:true}));toast(`已移到回收桶（${ids.length} 項）`,()=>restore(ids))}catch(e){toast(why(e))}}
 async function restore(ids){try{await pool(ids,3,id=>upd(id,{deleted:false}));toast('已還原')}catch(e){toast(why(e))}}
 async function purge(ids){if(!await ask('永久刪除？',`${ids.length} 項收藏會從回收桶移除，不能再還原。`,null,'永久刪除'))return;
@@ -126,6 +137,7 @@ function manage(c){const l=catList(),n=l.indexOf(c),cnt=live().filter(i=>i.categ
  const act=(t,f,o={})=>h('button',{class:'b '+(o.c||''),disabled:!!o.off,on:{click:f}},t);
  $('cB').replaceChildren(act('改名',()=>{d.close();guard(async()=>{const m=await ask('分類改名','',c);if(!m||m===c)return;const a=catList();const next=a.includes(m)?a.filter(x=>x!==c):a.map(x=>x===c?m:x);const ids=[...items.values()].filter(i=>i.category===c&&!i.purged).map(i=>i.id);await saveCats(a.includes(m)?a:[...a.slice(0,n+1),m,...a.slice(n+1)]);await pool(ids,3,id=>upd(id,{category:m}));await saveCats(next);if(view.cat===c)go(m);toast('已改名')})}),
  act('移到最前',mv(-9),{off:n===0}),act('上移一格',mv(-1),{off:n===0}),act('下移一格',mv(1),{off:n===l.length-1}),
+ act('分享這個分類（清單）',()=>{d.close();share(live().filter(i=>i.category===c).sort((a,b)=>b.created_at-a.created_at),c)},{off:!cnt}),act('匯出這個分類（zip）',()=>{d.close();exportZip(c)},{off:!cnt}),
  act('刪除分類',()=>{d.close();guard(async()=>{if(cnt&&c===UNCAT)return toast('「未分類」內還有收藏，不能刪除');if(!await ask('刪除分類？',cnt?`「${c}」有 ${cnt} 項，會移到「${UNCAT}」。`:`「${c}」沒有收藏，會直接刪除。`,null,'刪除'))return;const ids=[...items.values()].filter(i=>i.category===c&&!i.purged).map(i=>i.id);let a=catList();if(ids.length&&!a.includes(UNCAT))await saveCats(a=[...a,UNCAT]);await pool(ids,3,id=>upd(id,{category:UNCAT}));await saveCats(a.filter(x=>x!==c));if(view.cat===c)go(null);toast('已刪除分類')})},{c:'d'}));d.showModal()}
 $('cX').onclick=()=>$('dC').close();
 
@@ -141,12 +153,12 @@ const keyOf=r=>r.file||'t'+r.created_at;
 function panel(t,p,zip){$('iH').textContent=t;$('iP').textContent=p;$('zF').hidden=!zip;$('zF').value='';$('iG').hidden=true;$('iE').textContent='';$('iY').hidden=true;$('iX').disabled=false;if(!$('dI').open)$('dI').showModal()}
 $('dI').oncancel=e=>{if(busy)e.preventDefault()};$('iX').onclick=()=>$('dI').close();
 function prog(n,m,t){$('iG').hidden=false;$('iG').max=m||1;$('iG').value=n;$('iP').textContent=t}
-const openImport=()=>{if(!ready)return toast('資料還未載入，請稍候');panel('匯入備份','選擇「拾存備份_日期.zip」。只會加入這裡沒有的收藏，現有的不會改動。',true)};
+const openImport=()=>{if(!ready)return toast('資料還未載入，請稍候');panel('匯入備份','選擇拾存匯出的 zip，全部或單一分類都可以。只會加入這裡沒有的收藏，現有的不會改動。',true)};
 $('zF').onchange=()=>$('zF').files[0]&&importZip($('zF').files[0]);
 async function importZip(f){if(busy)return;if(!ready)return toast('資料還未載入，請稍候');panel('匯入備份','讀取備份中…',false);busy=true;$('iX').disabled=true;
  let add=0,same=0,miss=0,sq;
  try{await libs();let z;try{z=await JSZip.loadAsync(f)}catch{throw new Error('這不是有效的 zip 檔。')}
-  const e=z.file('savebox.db');if(!e)throw new Error('這不是拾存的備份檔（找不到 savebox.db）。');
+  const part=z.file('savebox-part.db'),e=part||z.file('savebox.db');if(!e)throw new Error('這不是拾存的備份檔（找不到 savebox.db）。');
   sq=new SQL.Database(await e.async('uint8array'));
   const all=q=>{const s=sq.prepare(q),o=[];while(s.step())o.push(s.getAsObject());s.free();return o};
   const rows=all('SELECT * FROM items ORDER BY created_at'),pc=all('SELECT name FROM categories ORDER BY sort').map(r=>String(r.name));
@@ -154,29 +166,34 @@ async function importZip(f){if(busy)return;if(!ready)return toast('資料還未�
   const by=new Map([...items.values()].filter(i=>!i.purged).map(i=>[keyOf(i),i]));let done=0;const nw=[];
   const get=async p=>{if(!p)return null;const en=z.file(p);if(!en){miss++;return null}const b=await en.async('blob'),t=sniff(new Uint8Array(await b.slice(0,16).arrayBuffer()));if(!(await idb('media',s=>s.getKey(p))))await idb('media',s=>s.put({b:new Blob([b],{type:t||''}),pending:1},p));return p};
   for(const r of rows){const s=v=>v==null?null:String(v),id=s(r.uid)||`p${r.created_at}-${r.id}`;
-   if(items.has(id)||by.has(keyOf(r)))same++;else{const i={id,category:s(r.category)||UNCAT,type:s(r.type)||'link',url:s(r.url),text:s(r.text),title:s(r.title),note:s(r.note),mime:s(r.mime),file:await get(r.file),thumb:await get(r.thumb),created_at:Number(r.created_at),updated_at:Number(r.updated_at||r.created_at)};nw.push(i);items.set(id,i);add++}
+   const old=items.get(id);if(old&&!(part&&old.deleted)||!old&&by.has(keyOf(r)))same++;else{const i={id,category:s(r.category)||UNCAT,type:s(r.type)||'link',url:s(r.url),text:s(r.text),title:s(r.title),note:s(r.note),mime:s(r.mime),file:await get(r.file),thumb:await get(r.thumb),created_at:Number(r.created_at),updated_at:old?later(old.updated_at):Number(r.updated_at||r.created_at)};nw.push(i);items.set(id,i);add++}
    if(++done%10===0||done===rows.length)prog(done,rows.length,`匯入中 ${done} / ${rows.length}`)}
   await idb('items',s=>nw.forEach(i=>s.put(i)));draw();soon();
   $('iH').textContent='匯入完成';$('iP').textContent=`新增 ${add} 項，${same} 項已經有。`;
   $('iE').textContent=miss?`備份內缺少 ${miss} 個圖片或影片。`:'';
  }catch(e){$('iH').textContent='匯入未完成';$('iP').textContent=add?`已匯入 ${add} 項，可再匯入同一個檔案繼續。`:'';$('iE').textContent=e.code?why(e):e.message}
  sq?.close();busy=false;$('iX').disabled=false}
-async function exportZip(){if(!ready)return toast('資料還未載入，請稍候');if(busy)return;const l=live().sort((a,b)=>a.created_at-b.created_at);panel('匯出備份',`打包中…`,false);busy=true;$('iX').disabled=true;let miss=0;
- try{await libs();const z=new JSZip(),sq=new SQL.Database();DDL.slice(0,6).forEach(q=>sq.run(q));sq.run("INSERT INTO android_metadata VALUES('zh_TW')");sq.run('INSERT INTO meta VALUES(?,?)',['cats_at',String(catsAt)]);
-  catList().forEach((c,n)=>sq.run('INSERT INTO categories VALUES(?,?)',[c,n]));const got=new Set();let done=0;
+function openExport(){if(!ready)return toast('資料還未載入，請稍候');const l=catList(),n=c=>live().filter(i=>i.category===c).length,cur=view.trash?null:view.cat;
+ $('xC').replaceChildren(h('option',{value:''},`全部（${live().length} 項，可用作完整備份）`),...l.map((c,k)=>h('option',{value:'c'+k,selected:c===cur,disabled:!n(c)},`${c}（${n(c)} 項）`)));
+ $('fX').onsubmit=e=>{e.preventDefault();const v=$('xC').value;$('dX').close();exportZip(v?l[+v.slice(1)]:null)};$('dX').showModal()}
+$('xX').onclick=()=>$('dX').close();
+/* cat: one category only. Its database is named savebox-part.db so that older app versions refuse it instead of replacing everything. */
+async function exportZip(cat){if(!ready)return toast('資料還未載入，請稍候');if(busy)return;const l=live().filter(i=>cat==null||i.category===cat).sort((a,b)=>a.created_at-b.created_at);panel(cat==null?'匯出全部':`匯出「${cat}」`,`打包中…`,false);busy=true;$('iX').disabled=true;let miss=0;
+ try{await libs();const z=new JSZip(),sq=new SQL.Database();DDL.slice(0,6).forEach(q=>sq.run(q));sq.run("INSERT INTO android_metadata VALUES('zh_TW')");if(cat==null)sq.run('INSERT INTO meta VALUES(?,?)',['cats_at',String(catsAt)]);
+  (cat==null?catList():[cat]).forEach((c,n)=>sq.run('INSERT INTO categories VALUES(?,?)',[c,n]));const got=new Set();let done=0;
   const pk=async p=>{if(!p)return;try{z.file(p,await blobOf(p));got.add(p)}catch{miss++}};
   await pool(l,4,async i=>{await pk(i.file);await pk(i.thumb);prog(++done,l.length,`打包中 ${done} / ${l.length}`)});
   l.forEach((i,n)=>sq.run('INSERT INTO items VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)',[n+1,i.category,i.type,i.url??null,i.text??null,i.title??null,i.note??null,i.file??null,i.mime??null,got.has(i.thumb)?i.thumb:null,i.created_at,i.id,i.updated_at]));
-  for(const i of items.values())if(i.deleted)sq.run('INSERT INTO deleted VALUES(?,?)',[i.id,i.updated_at]);DDL.slice(6).forEach(q=>sq.run(q));
-  z.file('savebox.db',sq.export());sq.close();const blob=await z.generateAsync({type:'blob'}),t=new Date(),name=`拾存備份_${t.getFullYear()}${pad(t.getMonth()+1)}${pad(t.getDate())}.zip`;
-  $('iH').textContent='備份已準備好';$('iP').textContent=`${name}，共 ${l.length} 項。可以留作存檔，或在手機「從備份還原」使用。`;if(miss)$('iE').textContent=`有 ${miss} 個圖片或影片讀取不到，沒有包括在內。還原到手機會失去它們。`;
+  if(cat==null)for(const i of items.values())if(i.deleted)sq.run('INSERT INTO deleted VALUES(?,?)',[i.id,i.updated_at]);DDL.slice(6).forEach(q=>sq.run(q));
+  z.file(cat==null?'savebox.db':'savebox-part.db',sq.export());sq.close();const blob=await z.generateAsync({type:'blob'}),t=new Date(),name=`${cat==null?'拾存備份':'拾存_'+cat.replace(/[\\/:*?"<>|\s]+/g,'-')}_${t.getFullYear()}${pad(t.getMonth()+1)}${pad(t.getDate())}.zip`;
+  $('iH').textContent='檔案已準備好';$('iP').textContent=`${name}，共 ${l.length} 項。${cat==null?'這是完整備份，手機「匯入／還原」時會取代手機上全部收藏。':'匯入時只會加入，不會取代現有收藏。手機要 1.4 或以後版本。'}`;if(miss)$('iE').textContent=`有 ${miss} 個圖片或影片讀取不到，沒有包括在內。還原到手機會失去它們。`;
   $('iY').hidden=false;
   $('iY').onclick=()=>{const u=URL.createObjectURL(blob);h('a',{href:u,download:name}).click();setTimeout(()=>URL.revokeObjectURL(u),60000);$('dI').close();toast('已下載 '+name)};
  }catch(e){$('iH').textContent='匯出未完成';$('iP').textContent='';$('iE').textContent=e.message||why(e)}
  busy=false;$('iX').disabled=false}
 
 /* ---------- controls ---------- */
-$('bAdd').onclick=$('eAdd').onclick=()=>edit();$('bIn').onclick=$('eIn').onclick=openImport;$('eSet').onclick=$('bSync').onclick=openSync;$('bOut').onclick=exportZip;
+$('bAdd').onclick=$('eAdd').onclick=()=>edit();$('bIn').onclick=$('eIn').onclick=openImport;$('eSet').onclick=$('bSync').onclick=openSync;$('bOut').onclick=openExport;
 $('menu').onclick=()=>{$('app').classList.toggle(matchMedia('(max-width:760px)').matches?'open':'shut');keep()};
 let qt;$('q').oninput=()=>{clearTimeout(qt);qt=setTimeout(()=>{view.q=$('q').value;lim=60;draw()},150)};
 $('plat').onchange=()=>{view.plat=$('plat').value;lim=60;draw()};$('sort').onchange=()=>{view.sort=$('sort').value;keep();draw()};
@@ -184,6 +201,7 @@ $('bView').onclick=()=>{view.list=!view.list;keep();draw()};
 $('bSel').onclick=()=>{picking=true;picked.clear();draw()};$('selX').onclick=()=>{picking=false;picked.clear();draw()};
 $('selAll').onclick=()=>{const all=last.every(i=>picked.has(i.id));picked=new Set(all?[]:last.map(i=>i.id));draw()};
 $('selCat').onchange=async()=>{const c=$('selCat').value,ids=[...picked];if(!c||!ids.length){$('selCat').value='';if(!ids.length)toast('請先選取收藏');return}const old=new Map(ids.map(i=>[i,items.get(i).category]));picking=false;picked.clear();draw();try{await pool(ids,3,id=>upd(id,{category:c}));toast(`已把 ${ids.length} 項移到「${c}」`,()=>pool(ids,3,id=>upd(id,{category:old.get(id)})).catch(e=>toast(why(e))))}catch(e){toast(why(e))}};
+$('selShare').onclick=()=>share(last.filter(i=>picked.has(i.id)));
 $('selDel').onclick=async()=>{const ids=[...picked];if(view.trash){await purge(ids)}else{picking=false;picked.clear();draw();remove(ids)}};
 const typing=()=>/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName),anyDlg=()=>document.querySelector('dialog[open]');
 addEventListener('keydown',e=>{if(e.ctrlKey||e.metaKey||e.altKey||typing()||anyDlg())return;if(e.key==='/'){e.preventDefault();$('q').focus()}else if(e.key==='n'||e.key==='N'){e.preventDefault();edit()}});
