@@ -1,0 +1,2 @@
+{"id":"./","name":"拾存 SaveBox","short_name":"拾存","description":"收藏連結、文字、相片、影片，與手機自動同步","lang":"zh-Hant","start_url":"./","scope":"./","display":"standalone","background_color":"#ffffff","theme_color":"#b4530a",
+"icons":[{"src":"icon-192.png","sizes":"192x192","type":"image/png"},{"src":"icon-512.png","sizes":"512x512","type":"image/png"},{"src":"icon-mask.png","sizes":"512x512","type":"image/png","purpose":"maskable"}]}

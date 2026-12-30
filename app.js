@@ -307,6 +307,7 @@ $('sD').onclick=async()=>{$('dS').close();if(!await ask('從這台電腦登出�
 /* ---------- start ---------- */
 draw();
 (async()=>{try{for(const i of await idb('items',s=>s.getAll()))items.set(i.id,i);cats=await idb('kv',s=>s.get('cats'))||null;catsAt=await idb('kv',s=>s.get('catsAt'))||0;ready=true}catch(e){note('這個瀏覽器不允許儲存資料（可能是無痕模式），請用一般視窗開啟。');$('eT').textContent='未能載入收藏';return}
+ if('serviceWorker' in navigator&&isSecureContext)navigator.serviceWorker.register('sw.js').catch(e=>console.warn(e));
  navigator.storage?.persist?.();draw();sync()})();
 
 }
