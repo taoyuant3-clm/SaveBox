@@ -304,10 +304,20 @@ $('fS').onsubmit=async e=>{e.preventDefault();const old=cfg(),repo=$('sR').value
   localStorage.sbSync=JSON.stringify({repo,token,branch:j.default_branch});lastHead='';dirty=true;$('dS').close();draw();sync()}catch(x){$('sE').textContent=typeof x==='string'?x:'暫時連不上 GitHub。'}$('sY').disabled=false};
 $('sD').onclick=async()=>{$('dS').close();if(!await ask('從這台電腦登出？','會移除這個瀏覽器內的密鑰和收藏。雲端和手機不受影響；未同步的改動會失去。',null,'登出'))return;localStorage.removeItem('sbSync');items.clear();cache.clear();urls.clear();cats=null;catsAt=0;await idb('items',s=>s.clear());await idb('media',s=>s.clear());await idb('kv',s=>s.clear());lastHead='';status('設定同步');draw()};
 
+/* ---------- quick add ----------
+   擴充功能以 #add?u=連結&t=標題 開啟小視窗。只預填表格，要用戶按「儲存」才會存；存好並同步後自動關閉。 */
+let mini=false;
+function quick(){const m=location.hash.match(/^#add\?(.*)$/);if(!m)return;const q=new URLSearchParams(m[1]);history.replaceState(null,'',location.pathname);const u=(q.get('u')||'').trim();if(!u)return;
+ mini=true;const n=items.size;edit(null,{text:u,title:(q.get('t')||'').trim()});if(!cfg().token)$('eE').textContent='這個 Chrome 未設定拾存同步，儲存後只會留在這裡。請按「取消」，先設定同步。';
+ $('dE').addEventListener('close',async()=>{if(!mini)return;mini=false;if(items.size===n)return window.close();clearTimeout(st);toast('已儲存，正在同步…');
+  if(cfg().token){for(let k=0;k<3&&dirty;k++){await sync();while(syncing)await wait(150)}if(dirty)return toast('已存在這台電腦，但未同步：'+state)}
+  toast('已存到拾存');setTimeout(()=>window.close(),900)},{once:true})}
+addEventListener('hashchange',()=>{if(ready&&!$('dE').open)quick()});
+
 /* ---------- start ---------- */
 draw();
 (async()=>{try{for(const i of await idb('items',s=>s.getAll()))items.set(i.id,i);cats=await idb('kv',s=>s.get('cats'))||null;catsAt=await idb('kv',s=>s.get('catsAt'))||0;ready=true}catch(e){note('這個瀏覽器不允許儲存資料（可能是無痕模式），請用一般視窗開啟。');$('eT').textContent='未能載入收藏';return}
  if('serviceWorker' in navigator&&isSecureContext)navigator.serviceWorker.register('sw.js').catch(e=>console.warn(e));
- navigator.storage?.persist?.();draw();sync()})();
+ navigator.storage?.persist?.();draw();quick();sync()})();
 
 }
