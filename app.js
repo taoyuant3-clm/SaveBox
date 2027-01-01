@@ -47,12 +47,15 @@ function drawNav(){const n=new Map();let bin=0;for(const i of items.values())i.d
  const row=(c,label,num)=>h('div',{class:'cat'},h('button',{'aria-current':String(!view.trash&&view.cat===c),style:`background:${grad(c)}`,on:{click:()=>go(c)}},h('span',{class:'nm'},label),h('span',{},String(num))),c!=null&&h('button',{class:'more','aria-label':'管理 '+label,title:'改名、排序、刪除',on:{click:()=>manage(c)}},'⋯')||null);
  $('nav').replaceChildren(row(null,'全部',live().length),...catList().map(c=>row(c,c,n.get(c)||0)),h('hr'),h('button',{class:'plain',on:{click:addCat}},'＋ 新增分類'),h('button',{class:'plain','aria-current':String(view.trash),on:{click:()=>go(null,true)}},`回收桶（${bin}）`))}
 const cache=new Map();
+/* YouTube：未有封面時直接顯示影片本身的封面；手機同步後會存下永久封面 */
+function ytId(u){try{const x=new URL(u),d=x.hostname.replace(/^(www|m|music)\./,'');const v=d==='youtu.be'?x.pathname.slice(1).split('/')[0]:d==='youtube.com'?x.searchParams.get('v')||(x.pathname.match(/^\/(?:shorts|live|embed)\/([^/]+)/)||[])[1]:'';return /^[\w-]{11}$/.test(v||'')?v:''}catch{return ''}}
+function ytImg(id,bad){const m=h('img',{alt:'',referrerpolicy:'no-referrer'}),q=['hq720','mqdefault'];let k=0;const next=()=>{k<q.length?m.src=`https://i.ytimg.com/vi/${id}/${q[k++]}.jpg`:bad(m)};m.onload=()=>{if(m.naturalWidth<=120)next()};m.onerror=next;next();return m} // 沒有該尺寸時 YouTube 會給 120px 的灰圖
 function card(i){const key=[grad(i.category),picking,picked.has(i.id),view.trash].join();const c=cache.get(i.id);if(c&&c.i===i&&c.key===key)return c.el;
  const u=safe(i.url),media=i.file,open=()=>openItem(i);
  const im=i.thumb||(i.type==='image'&&i.file);
  const ph=()=>h('span',{class:'ph'},i.type==='text'?(i.text||'').slice(0,60):srcName(i));
- let pic;if(im){pic=h('img',{alt:''});const me=pic;me.style.visibility='hidden';me.onload=()=>me.style.visibility='';me.onerror=()=>me.replaceWith(ph());media$(im).then(u=>me.src=u,()=>{me.replaceWith(ph());cache.delete(i.id);failed.add(im)})}else if(i.type==='video'&&media)pic=ph();else pic=ph();
- const kids=[pic,im?h('span',{class:'pl'},srcName(i)):null],st=`background:${grad(i.category,'135deg')}`;
+ let pic;if(im){pic=h('img',{alt:''});const me=pic;me.style.visibility='hidden';me.onload=()=>me.style.visibility='';me.onerror=()=>me.replaceWith(ph());media$(im).then(u=>me.src=u,()=>{me.replaceWith(ph());cache.delete(i.id);failed.add(im)})}else if(i.type==='link'&&ytId(i.url)){pic=ytImg(ytId(i.url),m=>m.replaceWith(ph()));pic.loading='lazy'}else pic=ph();
+ const kids=[pic,im||pic.tagName==='IMG'?h('span',{class:'pl'},srcName(i)):null],st=`background:${grad(i.category,'135deg')}`;
  const useLink=u&&!media;
  const th=useLink?h('a',{class:'th',style:st,href:u,target:'_blank',rel:'noopener noreferrer','aria-label':'開啟 '+titleOf(i).slice(0,60)},kids):h('button',{class:'th',style:st,'aria-label':'檢視 '+titleOf(i).slice(0,60),on:{click:open}},kids);
  const t=useLink?h('a',{href:u,target:'_blank',rel:'noopener noreferrer'},titleOf(i)):h('button',{class:'t',on:{click:open}},titleOf(i));
@@ -110,9 +113,13 @@ function edit(i,pre={}){if(!ready){toast('資料還未載入，請稍候');retur
  $('iF').multiple=!i;$('iF').hidden=$('lF').hidden=!!(i&&i.type!=='link');$('lF').textContent=i?'封面圖':'圖片、影片或 PDF';$('hF').textContent=(i&&i.type!=='link')?'':i?'選一張圖作封面，或按 Ctrl+V 貼上截圖。':'有連結時，圖片會作為該連結的封面；也可以按 Ctrl+V 貼上截圖。';
  const want=i?i.category:pre.cat||view.cat||lastCat,l=catList();$('iC').replaceChildren(...l.map(c=>h('option',{value:c,selected:c===want},c)));
  $('eD').hidden=!i;drawFiles();dupe();if(!$('dE').open)$('dE').showModal();(i||pre.text?$('iT'):$('iU')).focus()}
-function drawFiles(){$('pF').replaceChildren(...files.map(f=>f.type.startsWith('image/')?h('img',{src:URL.createObjectURL(f),alt:f.name||''}):h('span',{},f.name)))}
+function drawFiles(){$('pF').replaceChildren(...files.map(f=>f.type.startsWith('image/')?h('img',{src:URL.createObjectURL(f),alt:f.name||''}):h('span',{},f.name)));
+ if(files.length)return;const y=ytId(urlOf($('iU').value)),own=cur&&cur.thumb,note=t=>$('hF').textContent=t;
+ if(own){const m=h('img',{alt:'目前的封面'});media$(own).then(u=>m.src=u,()=>m.remove());$('pF').replaceChildren(m);note('目前的封面。想換才選另一張圖，或按 Ctrl+V 貼上截圖。')}
+ else if(y&&(!cur||cur.type==='link')){$('pF').replaceChildren(ytImg(y,m=>m.remove()));note('自動使用影片封面。想換才選另一張圖，或按 Ctrl+V 貼上截圖。')}
+ else if($('hF').textContent.startsWith('自動使用'))note('有連結時，圖片會作為該連結的封面；也可以按 Ctrl+V 貼上截圖。')}
 function dupe(){const u=urlOf($('iU').value),d=u&&live().find(x=>x.url===u&&x!==cur&&x.id!==cur?.id);$('dup').hidden=!d;if(d)$('dup').textContent=`這個連結已存在「${d.category}」：${titleOf(d).slice(0,40)}`}
-$('iU').oninput=dupe;$('iF').onchange=()=>{files=[...$('iF').files];drawFiles()};$('eC').onclick=()=>$('dE').close();
+$('iU').oninput=()=>{dupe();drawFiles()};$('iF').onchange=()=>{files=[...$('iF').files];drawFiles()};$('eC').onclick=()=>$('dE').close();
 $('eD').onclick=()=>{const id=cur.id;$('dE').close();remove([id])};
 function stamp(){let t=Date.now();const s=new Set([...items.values()].map(i=>i.created_at));while(s.has(t))t++;return t}
 const ext={'image/jpeg':'jpg','image/png':'png','image/gif':'gif','image/webp':'webp','video/mp4':'mp4','video/webm':'webm','application/pdf':'pdf'};
